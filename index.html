@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Jump Challenge</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --player-color: #00f2ff;
+            --enemy-color: #ff0055;
+            --platform-color: #334155;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            touch-action: manipulation;
+        }
+
+        #game-info {
+            position: absolute;
+            top: 20px;
+            text-align: center;
+        }
+
+        .score-box { font-size: 24px; font-weight: bold; text-shadow: 0 0 10px var(--player-color); }
+        .high-score { font-size: 14px; opacity: 0.7; }
+
+        /* Area Game */
+        #game-stage {
+            width: 100%;
+            max-width: 600px;
+            height: 200px;
+            border-bottom: 4px solid var(--platform-color);
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(transparent, rgba(0, 242, 255, 0.05));
+        }
+
+        /* Karakter */
+        #player {
+            width: 40px;
+            height: 40px;
+            background-color: var(--player-color);
+            position: absolute;
+            bottom: 0;
+            left: 50px;
+            border-radius: 8px;
+            box-shadow: 0 0 15px var(--player-color);
+        }
+
+        /* Musuh */
+        .obstacle {
+            width: 30px;
+            height: 30px;
+            background-color: var(--enemy-color);
+            position: absolute;
+            bottom: 0;
+            right: -50px;
+            border-radius: 4px;
+            box-shadow: 0 0 15px var(--enemy-color);
+        }
+
+        /* Animasi Lompat */
+        .jump-animation {
+            animation: jump 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes jump {
+            0% { bottom: 0; }
+            50% { bottom: 120px; transform: rotate(90deg); }
+            100% { bottom: 0; transform: rotate(180deg); }
+        }
+
+        /* Overlay Game Over */
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .btn-start {
+            padding: 15px 30px;
+            font-size: 18px;
+            background: var(--player-color);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 15px;
+            box-shadow: 0 0 20px var(--player-color);
+        }
+
+        /* Efek Getar saat kalah */
+        .shake { animation: shake 0.2s ease-in-out 2; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+    </style>
+</head>
+<body onclick="jump()" onkeydown="if(event.code==='Space') jump()">
+
+    <div id="game-info">
+        <div class="score-box">Skor: <span id="current-score">0</span></div>
+        <div class="high-score">Terbaik: <span id="high-score">0</span></div>
+        <p style="font-size: 12px; margin-top: 5px;">Klik atau Spasi untuk Melompat</p>
+    </div>
+
+    <div id="game-stage">
+        <div id="player"></div>
+        </div>
+
+    <div id="overlay">
+        <h1 style="color: var(--enemy-color);">DIKALAHKAN!</h1>
+        <p>Skor Akhir: <span id="final-score">0</span></p>
+        <button class="btn-start" onclick="startGame()">Coba Lagi</button>
+    </div>
+
+    <script>
+        const player = document.getElementById("player");
+        const stage = document.getElementById("game-stage");
+        const scoreDisplay = document.getElementById("current-score");
+        const highScoreDisplay = document.getElementById("high-score");
+        const overlay = document.getElementById("overlay");
+        const finalScoreDisplay = document.getElementById("final-score");
+
+        let score = 0;
+        let isJumping = false;
+        let isGameOver = true;
+        let obstacleSpeed = 3;
+        let gameLoop;
+
+        // Ambil High Score dari LocalStorage
+        let highScore = localStorage.getItem("jumpHighScore") || 0;
+        highScoreDisplay.innerText = highScore;
+
+        function startGame() {
+            score = 0;
+            obstacleSpeed = 3;
+            isGameOver = false;
+            scoreDisplay.innerText = "0";
+            overlay.style.display = "none";
+            
+            // Hapus musuh lama jika ada
+            const oldObstacles = document.querySelectorAll('.obstacle');
+            oldObstacles.forEach(o => o.remove());
+
+            spawnObstacle();
+            checkCollision();
+        }
+
+        function jump() {
+            if (isGameOver) return;
+            if (isJumping) return;
+            
+            isJumping = true;
+            player.classList.add("jump-animation");
+            
+            setTimeout(() => {
+                player.classList.remove("jump-animation");
+                isJumping = false;
+            }, 500);
+        }
+
+        function spawnObstacle() {
+            if (isGameOver) return;
+
+            const obstacle = document.createElement("div");
+            obstacle.classList.add("obstacle");
+            stage.appendChild(obstacle);
+
+            let obstaclePos = 600;
+
+            let moveInterval = setInterval(() => {
+                if (isGameOver) {
+                    clearInterval(moveInterval);
+                    return;
+                }
+
+                obstaclePos -= obstacleSpeed;
+                obstacle.style.left = obstaclePos + "px";
+
+                // Jika lolos dari pemain
+                if (obstaclePos < -30) {
+                    clearInterval(moveInterval);
+                    obstacle.remove();
+                    score++;
+                    scoreDisplay.innerText = score;
+                    
+                    // Tingkatkan kecepatan tiap 5 poin
+                    if (score % 5 === 0) obstacleSpeed += 0.5;
+                    
+                    spawnObstacle();
+                }
+            }, 10);
+        }
+
+        function checkCollision() {
+            let collisionInterval = setInterval(() => {
+                const playerRect = player.getBoundingClientRect();
+                const obstacles = document.querySelectorAll(".obstacle");
+
+                obstacles.forEach(obs => {
+                    const obsRect = obs.getBoundingClientRect();
+
+                    // Logika deteksi tabrakan (Hitbox)
+                    if (
+                        playerRect.right > obsRect.left + 5 &&
+                        playerRect.left < obsRect.right - 5 &&
+                        playerRect.bottom > obsRect.top + 5
+                    ) {
+                        gameOver();
+                        clearInterval(collisionInterval);
+                    }
+                });
+
+                if (isGameOver) clearInterval(collisionInterval);
+            }, 10);
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            document.body.classList.add("shake");
+            finalScoreDisplay.innerText = score;
+            overlay.style.display = "flex";
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem("jumpHighScore", highScore);
+                highScoreDisplay.innerText = highScore;
+            }
+
+            setTimeout(() => {
+                document.body.classList.remove("shake");
+            }, 400);
+        }
+
+        // Tampilkan layar awal
+        overlay.style.display = "flex";
+        document.querySelector("#overlay h1").innerText = "Neon Jump";
+        document.querySelector(".btn-start").innerText = "Mulai Game";
+    </script>
+</body>
+</html>
